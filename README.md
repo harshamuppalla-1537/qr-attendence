@@ -1,4 +1,29 @@
  # QR Attendance Management System
+
+A web-based attendance system using QR codes, Flask, Python, and SQLite.
+
+Features
+
+- Student registration and QR code generation
+- QR code-based attendance marking
+- Attendance reports and CSV export
+
+Live Demo
+
+"Click here to view the live application" (https://your-app-name.onrender.com)
+
+Technologies
+
+Python | Flask | HTML | CSS | JavaScript | SQLite
+
+Run Locally
+
+cd backend
+pip install -r requirements.txt
+python app.py
+
+Open http://127.0.0.1:5000 in your browser.
+
 Backend: Flask (Python) | Frontend: HTML/CSS/JS | Database: SQLite
 
 ## Structure
