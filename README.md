@@ -10,7 +10,7 @@ Features
 
 Live Demo
 
-"Click here to view the live application" (https://your-app-name.onrender.com)
+"Click here to view the live application" ( https://qr-attendence-bzw8.onrender.com)
 
 Technologies
 
