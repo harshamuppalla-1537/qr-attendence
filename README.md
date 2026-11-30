@@ -1,4 +1,4 @@
-# QR Attendance Management System
+ # QR Attendance Management System
 Backend: Flask (Python) | Frontend: HTML/CSS/JS | Database: SQLite
 
 ## Structure
