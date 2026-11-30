@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QR Attendance</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--tx:#1c1f2a;--mut:#6b7280;--pri:#2563eb;--ok:#16a34a;--bad:#dc2626;--bd:#e5e7eb}
+@media(prefers-color-scheme:dark){:root{--bg:#12141b;--card:#1b1e28;--tx:#e8eaf0;--mut:#9aa3b2;--bd:#2c3140}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--bd)}
+main{max-width:1000px;margin:20px auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;margin-bottom:16px}
+nav{display:flex;gap:8px;margin-bottom:16px}
+button,input,select{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+button{cursor:pointer;background:var(--pri);color:#fff;border:0}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}button.on{background:var(--pri);color:#fff}
+button.del{background:var(--bad)}button.sm{padding:4px 8px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}.stat b{font-size:26px;display:block}.stat span{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd)}
+.msg{padding:10px;border-radius:8px;margin-top:10px}.ok{background:#16a34a22;color:var(--ok)}.bad{background:#dc262622;color:var(--bad)}.warn{background:#f59e0b22;color:#b45309}
+.P{color:var(--ok);font-weight:600}.A{color:var(--bad);font-weight:600}
+.qrc,.qrc img,.qrc canvas{width:64px;height:64px}
+#login{max-width:340px;margin:12vh auto}#reader{max-width:420px}.hide{display:none}
+#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9;padding:10px 18px;border-radius:8px;color:#fff;display:none}
+#live div{padding:6px 0;border-bottom:1px solid var(--bd)}
+</style></head><body>
+<div id="toast"></div>
+<div id="login" class="card hide"><h2 id="ltitle">Login</h2>
+<div class="row"><input id="u" placeholder="Username" autocomplete="off"></div>
+<div class="row"><input id="p" type="password" placeholder="Password" onkeydown="if(event.key==='Enter')submitAuth()"></div>
+<div class="row"><button id="lbtn" onclick="submitAuth()">Login</button>
+<button class="sec" id="lswitch" onclick="toggleAuth()">New user? Register</button></div>
+<div id="lerr" class="msg bad hide"></div></div>
+
+<div id="app" class="hide">
+<header><b>QR Attendance System</b><button class="sec" onclick="logout()">Logout</button></header>
+<main>
+<div class="stats"><div class="stat"><b id="s1">0</b><span>Students</span></div><div class="stat"><b id="s2">0</b><span>Sessions</span></div><div class="stat"><b id="s3">0</b><span>Marked today</span></div></div>
+<div id="libwarn" class="msg warn hide">QR library could not load (check internet). Student QR images and camera scan won't work, but manual roll-no entry still does.</div>
+<nav><button id="t-students" onclick="tab('students')">Students</button>
+<button id="t-scan" onclick="tab('scan')">Take Attendance</button>
+<button id="t-reports" onclick="tab('reports')">Reports</button></nav>
+
+<section id="students" class="card">
+<h3>Add student</h3>
+<div class="row"><input id="roll" placeholder="Roll no"><input id="name" placeholder="Name"><input id="dept" placeholder="Department"><button onclick="addStudent()">Add</button></div>
+<div class="row"><input id="q" placeholder="Search students..." oninput="renderStudents()"><button class="sec" onclick="printQR()">Print QR cards</button></div>
+<table><thead><tr><th>QR</th><th>Roll no</th><th>Name</th><th>Dept</th><th>Attendance</th><th></th></tr></thead><tbody id="stbody"></tbody></table>
+<div id="empty" class="msg warn hide">No students yet. Add your first student above.</div>
+</section>
+
+<section id="scan" class="card hide">
+<h3>Start a session</h3>
+<div class="row"><input id="title" placeholder="e.g. DBMS - Period 3" size="28" onkeydown="if(event.key==='Enter')newSession()"><button onclick="newSession()">Start session</button></div>
+<div id="banner" class="msg warn">No active session. Start one above.</div>
+<div class="row" style="margin-top:12px"><select id="sesSel" onchange="loadLive();banner()"></select><button class="sec" onclick="closeSession()">Close session</button></div>
+<div class="row"><button onclick="startScan()">Start camera</button><button class="sec" onclick="stopScan()">Stop camera</button>
+<input id="manual" placeholder="Or type roll no" onkeydown="if(event.key==='Enter')mark($('manual').value)"><button class="sec" onclick="mark($('manual').value)">Mark</button></div>
+<div id="reader"></div><div id="scanmsg"></div>
+<h3>Present: <span id="cnt">0 / 0</span></h3><div id="live"></div>
+</section>
+
+<section id="reports" class="card hide">
+<h3>Attendance report</h3>
+<div class="row"><select id="repSel" onchange="loadReport()"></select><a id="exp"><button class="sec">Export CSV</button></a><button class="del" onclick="delSession()">Delete session</button></div>
+<div id="sum" class="msg ok hide"></div>
+<table><thead><tr><th>Roll no</th><th>Name</th><th>Dept</th><th>Status</th><th>Time</th><th></th></tr></thead><tbody id="rbody"></tbody></table>
+</section>
+</main></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m,c='ok'){const t=$('toast');t.textContent=m;t.style.background=c==='ok'?'#16a34a':c==='bad'?'#dc2626':'#d97706';t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3000)}
+async function api(url,method='GET',body){
+  let r,d={};
+  try{r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})}
+  catch(e){toast('Cannot reach server. Is python app.py running?','bad');throw e}
+  try{d=await r.json()}catch(e){}
+  if(r.status===401&&!url.includes('/api/login')&&!url.includes('/api/register')){showLogin();throw new Error('auth')}
+  if(Array.isArray(d))return d;
+  return {...d,ok:r.ok,http:r.status};
+}
+function showLogin(){$('app').classList.add('hide');$('login').classList.remove('hide')}
+async function init(){const m=await api('/api/me');if(m.admin){$('login').classList.add('hide');$('app').classList.remove('hide');tab('students')}else showLogin()}
+let regMode=false;
+function toggleAuth(){regMode=!regMode;$('lerr').classList.add('hide');
+  $('ltitle').textContent=regMode?'Register':'Login';$('lbtn').textContent=regMode?'Create account':'Login';
+  $('lswitch').textContent=regMode?'Have an account? Login':'New user? Register'}
+async function submitAuth(){
+  const r=await api(regMode?'/api/register':'/api/login','POST',{username:$('u').value,password:$('p').value});
+  if(r.ok){$('u').value='';$('p').value='';init()}else{$('lerr').textContent=r.error;$('lerr').classList.remove('hide')}}
+async function logout(){await api('/api/logout','POST');showLogin()}
+function tab(t){
+  ['students','scan','reports'].forEach(x=>{$(x).classList.toggle('hide',x!==t);$('t-'+x).className=x===t?'on':'sec'});
+  if(t!=='scan')stopScan();
+  loadStats();if(t==='students')loadStudents();else loadSessions();}
+async function loadStats(){const s=await api('/api/stats');$('s1').textContent=s.students;$('s2').textContent=s.sessions;$('s3').textContent=s.today}
+function libWarn(){$('libwarn').classList.remove('hide')}
+
+let allStudents=[];
+async function loadStudents(){allStudents=await api('/api/students');renderStudents()}
+function renderStudents(){
+  const q=$('q').value.toLowerCase(),tb=$('stbody');tb.innerHTML='';
+  const list=allStudents.filter(s=>(s.roll_no+s.name+(s.department||'')).toLowerCase().includes(q));
+  $('empty').classList.toggle('hide',allStudents.length>0);
+  list.forEach(s=>{
+    const pct=s.total?Math.round(100*s.attended/s.total):0,tr=document.createElement('tr');
+    tr.innerHTML=`<td><div class="qrc"></div></td><td>${esc(s.roll_no)}</td><td>${esc(s.name)}</td><td>${esc(s.department)}</td>
+    <td>${s.attended}/${s.total} (${pct}%)</td><td><button class="sec sm">Edit</button> <button class="del sm">Delete</button></td>`;
+    tr.querySelector('.sec').onclick=()=>editStudent(s);tr.querySelector('.del').onclick=()=>delStudent(s.id);
+    tb.appendChild(tr);
+    try{if(typeof QRCode==='undefined')throw 0;new QRCode(tr.querySelector('.qrc'),{text:s.roll_no,width:128,height:128})}
+    catch(e){libWarn()}
+  });
+}
+async function addStudent(){
+  const r=await api('/api/students','POST',{roll_no:$('roll').value,name:$('name').value,department:$('dept').value});
+  if(r.ok){['roll','name','dept'].forEach(i=>$(i).value='');toast('Student added');loadStudents();loadStats()}else toast(r.error,'bad')}
+async function editStudent(s){
+  const name=prompt('Name',s.name);if(name===null)return;
+  const dept=prompt('Department',s.department||'');if(dept===null)return;
+  const r=await api('/api/students/'+s.id,'PUT',{name,department:dept});r.ok?(toast('Updated'),loadStudents()):toast(r.error,'bad')}
+async function delStudent(id){if(confirm('Delete this student and their attendance?')){await api('/api/students/'+id,'DELETE');toast('Deleted');loadStudents();loadStats()}}
+function printQR(){
+  const cards=[...document.querySelectorAll('#stbody tr')].map(tr=>{const c=tr.querySelector('canvas');
+    return c?`<div class=c><img src="${c.toDataURL()}"><br><b>${tr.children[1].textContent}</b><br>${tr.children[2].textContent}</div>`:''}).join('');
+  if(!cards){toast('No QR codes to print','bad');return}
+  const w=window.open('');w.document.write(`<style>.c{display:inline-block;margin:8px;padding:8px;border:1px solid #000;text-align:center;font:14px sans-serif}img{width:140px}</style>${cards}`);w.document.close();w.print()}
+
+async function loadSessions(keep){
+  const rows=await api('/api/sessions'),open=rows.filter(s=>s.is_open);
+  $('sesSel').innerHTML=open.length?open.map(s=>`<option value="${s.id}">${esc(s.title)} (${s.created_at})</option>`).join(''):'<option value="">No open session</option>';
+  if(keep)$('sesSel').value=keep;
+  const old=$('repSel').value;
+  $('repSel').innerHTML=rows.length?rows.map(s=>`<option value="${s.id}">${esc(s.title)} - ${s.created_at} [${s.present} present]${s.is_open?' (open)':''}</option>`).join(''):'<option value="">No sessions yet</option>';
+  if(old&&rows.some(s=>String(s.id)===old))$('repSel').value=old;
+  banner();loadLive();loadReport();
+}
+function banner(){
+  const o=$('sesSel'),b=$('banner');
+  if(o.value){b.className='msg ok';b.textContent='Active session: '+o.options[o.selectedIndex].text}
+  else{b.className='msg warn';b.textContent='No active session. Start one above.'}}
+async function newSession(){
+  const title=$('title').value.trim();
+  if(!title){toast('Enter a session title first','bad');$('title').focus();return}
+  const r=await api('/api/sessions','POST',{title});
+  if(r.ok){$('title').value='';toast('Session started');await loadSessions(String(r.id));loadStats()}else toast(r.error||'Could not start session','bad')}
+async function closeSession(){
+  if(!$('sesSel').value)return;if(!confirm('Close this session?'))return;
+  await stopScan();await api(`/api/sessions/${$('sesSel').value}/close`,'POST');toast('Session closed');loadSessions()}
+async function loadLive(){
+  const sid=$('sesSel').value;if(!sid){$('live').innerHTML='';$('cnt').textContent='0 / 0';return}
+  const rep=await api(`/api/sessions/${sid}/report`),p=rep.filter(r=>r.status==='Present').sort((a,b)=>b.marked_at.localeCompare(a.marked_at));
+  $('cnt').textContent=`${p.length} / ${rep.length}`;
+  $('live').innerHTML=p.map(r=>`<div>${esc(r.roll_no)} - ${esc(r.name)} <small style="color:var(--mut)">${r.marked_at}</small></div>`).join('')||'<small>Nobody marked yet</small>'}
+async function mark(roll){
+  roll=(roll||'').trim();if(!roll)return;
+  const sid=$('sesSel').value,m=$('scanmsg');
+  if(!sid){m.className='msg bad';m.textContent='Start or select a session first';return}
+  const r=await api('/api/attendance','POST',{session_id:+sid,roll_no:roll});
+  if(r.status==='marked'){m.className='msg ok';m.textContent=`Present: ${r.name} (${r.roll_no})`;loadLive();loadStats()}
+  else if(r.status==='duplicate'){m.className='msg warn';m.textContent=`Already marked: ${r.name}`}
+  else{m.className='msg bad';m.textContent=r.error||'Error'}
+  $('manual').value='';
+}
+let scanner=null,last='',lastT=0;
+function startScan(){
+  if(!$('sesSel').value){toast('Start a session first','bad');return}
+  if(typeof Html5Qrcode==='undefined'){libWarn();toast('Scanner library not loaded','bad');return}
+  if(scanner)return;scanner=new Html5Qrcode('reader');
+  scanner.start({facingMode:'environment'},{fps:10,qrbox:220},txt=>{
+    if(txt===last&&Date.now()-lastT<3000)return;last=txt;lastT=Date.now();mark(txt)})
+  .catch(e=>{$('scanmsg').className='msg bad';$('scanmsg').textContent='Camera error: '+e;scanner=null})}
+async function stopScan(){if(scanner){try{await scanner.stop()}catch(e){}scanner=null}}
+async function loadReport(){
+  const id=$('repSel').value,tb=$('rbody');
+  if(!id){tb.innerHTML='';$('sum').classList.add('hide');return}
+  $('exp').href=`/api/sessions/${id}/export`;
+  const rows=await api(`/api/sessions/${id}/report`),p=rows.filter(r=>r.status==='Present').length;
+  $('sum').classList.remove('hide');$('sum').textContent=`Present: ${p}  |  Absent: ${rows.length-p}  |  Total: ${rows.length}`;
+  tb.innerHTML=rows.map(r=>`<tr><td>${esc(r.roll_no)}</td><td>${esc(r.name)}</td><td>${esc(r.department)}</td><td class="${r.status[0]}">${r.status}</td><td>${r.marked_at||'-'}</td>
+  <td><button class="sec sm" onclick="manualMark(${id},${r.id},${r.status==='Present'?0:1})">${r.status==='Present'?'Mark absent':'Mark present'}</button></td></tr>`).join('')}
+async function manualMark(sid,stid,present){await api('/api/attendance/manual','POST',{session_id:sid,student_id:stid,present:!!present});loadReport();loadSessions();loadStats()}
+async function delSession(){const id=$('repSel').value;if(id&&confirm('Delete this session and its records?')){await api('/api/sessions/'+id,'DELETE');toast('Session deleted');loadSessions();loadStats()}}
+init();
+</script></body></html>
